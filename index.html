@@ -56,22 +56,34 @@ const STRINGS = {
   const errorEl = document.getElementById("error");
   const outputEl = document.getElementById("output");
 
+  function normalize(data) {
+    if (!data || typeof data !== "object") throw new Error(STRINGS.errors.notObject);
+    if (!Array.isArray(data.entities) || !Number.isInteger(data.groups) || data.groups < 1) {
+      throw new Error(STRINGS.errors.invalidInput);
+    }
+    return {
+      groups: data.groups,
+      entities: data.entities.map((e, i) => ({
+        id: String(e.id ?? i + 1),
+        name: String(e.name ?? ""),
+        clubs: Array.isArray(e.clubs) ? e.clubs.map(String) : [],
+        seeded: e.seeded ?? null
+      }))
+    };
+  }
+
   function load() {
     errorEl.textContent = "";
     outputEl.innerHTML = "";
 
     try {
-      const data = JSON.parse(inputEl.value);
-      if (!Array.isArray(data.entities) || !Number.isInteger(data.groups) || data.groups < 1) {
-        throw new Error(STRINGS.errors.invalidInput);
-      }
-
-      outputEl.innerHTML = data.entities.map((e, i) => `
+      const model = normalize(JSON.parse(inputEl.value));
+      outputEl.innerHTML = model.entities.map((e, i) => `
         <tr>
           <td>${i + 1}</td>
-          <td>${e.id ?? ""}</td>
-          <td>${e.name ?? ""}</td>
-          <td>${Array.isArray(e.clubs) ? e.clubs.join(STRINGS.clubsSeparator) : ""}</td>
+          <td>${e.id}</td>
+          <td>${e.name}</td>
+          <td>${e.clubs.join(STRINGS.clubsSeparator)}</td>
           <td>${e.seeded ?? STRINGS.emptySeed}</td>
         </tr>
       `).join("");
