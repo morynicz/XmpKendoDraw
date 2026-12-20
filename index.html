@@ -1,0 +1,61 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Kendo Draw</title>
+
+<textarea id="input" rows="12" cols="80">{
+  "tournament": "DMP 2026",
+  "groups": 2,
+  "seed": 1,
+  "entities": [
+    { "id": "1", "name": "Waw 1", "clubs": ["K1"], "seeded": 1 },
+    { "id": "2", "name": "Wro 1", "clubs": ["K2"], "seeded": 2 },
+    { "id": "3", "name": "Kat 1", "clubs": ["K3"], "seeded": null }
+  ]
+}</textarea>
+<pre id="error"></pre>
+
+<table border="1">
+  <thead>
+    <tr>
+      <th>#</th>
+      <th>ID</th>
+      <th>Nazwa</th>
+      <th>Kluby</th>
+      <th>Seed</th>
+    </tr>
+  </thead>
+  <tbody id="output"></tbody>
+</table>
+
+<script>
+  const inputEl = document.getElementById("input");
+  const errorEl = document.getElementById("error");
+  const outputEl = document.getElementById("output");
+
+  function load() {
+    errorEl.textContent = "";
+    outputEl.innerHTML = "";
+
+    try {
+      const data = JSON.parse(inputEl.value);
+      if (!Array.isArray(data.entities) || !Number.isInteger(data.groups) || data.groups < 1) {
+        throw new Error("Wymagane: groups (liczba >= 1) oraz entities (tablica).");
+      }
+
+      outputEl.innerHTML = data.entities.map((e, i) => `
+        <tr>
+          <td>${i + 1}</td>
+          <td>${e.id ?? ""}</td>
+          <td>${e.name ?? ""}</td>
+          <td>${Array.isArray(e.clubs) ? e.clubs.join(", ") : ""}</td>
+          <td>${e.seeded ?? "—"}</td>
+        </tr>
+      `).join("");
+    } catch (err) {
+      errorEl.textContent = err.message;
+    }
+  }
+
+  inputEl.addEventListener("input", load);
+  load();
+</script>
