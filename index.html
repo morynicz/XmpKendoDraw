@@ -2,6 +2,8 @@
 <meta charset="utf-8">
 <title>Kendo Draw</title>
 
+<pre id="tests"></pre>
+
 <textarea id="input" rows="12" cols="80">{
   "tournament": "DMP 2026",
   "groups": 2,
@@ -42,7 +44,11 @@ const STRINGS = {
     errors: {
       notObject: "Invalid data object",
       invalidInput: "Required: groups (integer >= 1) and entities (array)."
-    }
+    },
+    tests: {
+      pass: "PASS",
+      fail: "FAIL"
+}
   };
 
   document.title = STRINGS.title;
@@ -55,6 +61,12 @@ const STRINGS = {
   const inputEl = document.getElementById("input");
   const errorEl = document.getElementById("error");
   const outputEl = document.getElementById("output");
+
+  const testsEl = document.getElementById("tests");
+
+  function assert(cond, msg) {
+    if (!cond) throw new Error(msg);
+  }
 
   function normalize(data) {
     if (!data || typeof data !== "object") throw new Error(STRINGS.errors.notObject);
@@ -92,6 +104,44 @@ const STRINGS = {
     }
   }
 
+ function runTests() {
+    const suites = [
+      {
+        name: "normalize",
+        cases: [
+          ["valid data", () => {
+            const r = normalize({ groups: 2, entities: [{ id: "1", name: "A", clubs: ["X"], seeded: 1 }] });
+            assert(r.entities.length === 1 && r.entities[0].clubs[0] === "X", "bad normalization");
+          }],
+          ["missing clubs -> empty array", () => {
+            const r = normalize({ groups: 1, entities: [{ id: "1", name: "A" }] });
+            assert(Array.isArray(r.entities[0].clubs) && r.entities[0].clubs.length === 0, "missing []");
+          }],
+          ["invalid groups", () => {
+            let threw = false;
+            try { normalize({ groups: 0, entities: [] }); } catch { threw = true; }
+            assert(threw, "should throw");
+          }],
+          ["missing entities", () => {
+            let threw = false;
+            try { normalize({ groups: 2 }); } catch { threw = true; }
+            assert(threw, "should throw");
+          }]
+        ]
+      }
+     ];
+
+    testsEl.innerHTML = suites.flatMap(({ name: suiteName, cases }) =>
+      cases.map(([name, fn]) => {
+        try { fn(); return `<span style="color:green">${STRINGS.tests.pass}</span> [${suiteName}]: ${name}`; }
+        catch (e) { return `<span style="color:red">${STRINGS.tests.fail}</span> [${suiteName}]: ${name} - ${e.message}`; }      })
+    ).join("\n");
+  }
+
   inputEl.addEventListener("input", load);
   load();
+
+  if (new URLSearchParams(location.search).has("tests")) {
+    runTests();
+  }
 </script>
