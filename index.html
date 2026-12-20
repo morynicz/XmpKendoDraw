@@ -131,12 +131,15 @@
             }
         ];
 
+        let failed = 0;
         testsEl.innerHTML = suites.flatMap(({ name: suiteName, cases }) =>
             cases.map(([name, fn]) => {
                 try { fn(); return `<span style="color:green">${STRINGS.tests.pass}</span> [${suiteName}]: ${name}`; }
-                catch (e) { return `<span style="color:red">${STRINGS.tests.fail}</span> [${suiteName}]: ${name} - ${e.message}`; }
+                catch (e) { failed++; return `<span style="color:red">${STRINGS.tests.fail}</span> [${suiteName}]: ${name} - ${e.message}`; }
             })
         ).join("\n");
+        testsEl.dataset.failed = String(failed);
+        return failed;
     }
 
     inputEl.addEventListener("input", load);

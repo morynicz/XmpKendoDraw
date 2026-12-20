@@ -1,0 +1,37 @@
+name: Tests
+on: [push, pull_request]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Run unit tests from index.html
+        run: |
+          node -e '
+            const fs = require("fs");
+            const vm = require("vm");
+            const html = fs.readFileSync("index.html", "utf8");
+            const match = html.match(/<script>([\s\S]*?)<\/script>/);
+            if (!match) throw new Error("No <script> tag found");
+
+            const el = () => ({ value: "{}", textContent: "", innerHTML: "", dataset: {}, addEventListener() {} });
+            const elements = { input: el(), error: el(), output: el(), tests: el() };
+            const sandbox = {
+              console,
+              URLSearchParams,
+              location: { search: "" },
+              document: {
+                title: "",
+                getElementById: (id) => elements[id] || el()
+              }
+            };
+            vm.createContext(sandbox);
+            vm.runInContext(match[1], sandbox);
+            const failed = sandbox.runTests();
+            console.log(elements.tests.innerHTML.replace(/<[^>]+>/g, ""));
+            if (failed > 0) process.exit(1);
+          '
