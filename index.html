@@ -17,17 +17,41 @@
 <table border="1">
   <thead>
     <tr>
-      <th>#</th>
-      <th>ID</th>
-      <th>Nazwa</th>
-      <th>Kluby</th>
-      <th>Seed</th>
+      <th id="thIndex"></th>
+      <th id="thId"></th>
+      <th id="thName"></th>
+      <th id="thClubs"></th>
+      <th id="thSeed"></th>
     </tr>
   </thead>
   <tbody id="output"></tbody>
 </table>
 
 <script>
+const STRINGS = {
+    title: "Kendo Draw",
+    headers: {
+      index: "#",
+      id: "ID",
+      name: "Name",
+      clubs: "Clubs",
+      seed: "Seed"
+    },
+    clubsSeparator: ", ",
+    emptySeed: "-",
+    errors: {
+      notObject: "Invalid data object",
+      invalidInput: "Required: groups (integer >= 1) and entities (array)."
+    }
+  };
+
+  document.title = STRINGS.title;
+  document.getElementById("thIndex").textContent = STRINGS.headers.index;
+  document.getElementById("thId").textContent = STRINGS.headers.id;
+  document.getElementById("thName").textContent = STRINGS.headers.name;
+  document.getElementById("thClubs").textContent = STRINGS.headers.clubs;
+  document.getElementById("thSeed").textContent = STRINGS.headers.seed;
+
   const inputEl = document.getElementById("input");
   const errorEl = document.getElementById("error");
   const outputEl = document.getElementById("output");
@@ -39,7 +63,7 @@
     try {
       const data = JSON.parse(inputEl.value);
       if (!Array.isArray(data.entities) || !Number.isInteger(data.groups) || data.groups < 1) {
-        throw new Error("Wymagane: groups (liczba >= 1) oraz entities (tablica).");
+        throw new Error(STRINGS.errors.invalidInput);
       }
 
       outputEl.innerHTML = data.entities.map((e, i) => `
@@ -47,8 +71,8 @@
           <td>${i + 1}</td>
           <td>${e.id ?? ""}</td>
           <td>${e.name ?? ""}</td>
-          <td>${Array.isArray(e.clubs) ? e.clubs.join(", ") : ""}</td>
-          <td>${e.seeded ?? "—"}</td>
+          <td>${Array.isArray(e.clubs) ? e.clubs.join(STRINGS.clubsSeparator) : ""}</td>
+          <td>${e.seeded ?? STRINGS.emptySeed}</td>
         </tr>
       `).join("");
     } catch (err) {
