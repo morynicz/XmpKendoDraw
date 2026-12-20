@@ -17,80 +17,80 @@
 <pre id="error"></pre>
 
 <table border="1">
-  <thead>
-    <tr>
-      <th id="thIndex"></th>
-      <th id="thId"></th>
-      <th id="thName"></th>
-      <th id="thClubs"></th>
-      <th id="thSeed"></th>
-    </tr>
-  </thead>
-  <tbody id="output"></tbody>
+    <thead>
+        <tr>
+            <th id="thIndex"></th>
+            <th id="thId"></th>
+            <th id="thName"></th>
+            <th id="thClubs"></th>
+            <th id="thSeed"></th>
+        </tr>
+    </thead>
+    <tbody id="output"></tbody>
 </table>
 
 <script>
-const STRINGS = {
-    title: "Kendo Draw",
-    headers: {
-      index: "#",
-      id: "ID",
-      name: "Name",
-      clubs: "Clubs",
-      seed: "Seed"
-    },
-    clubsSeparator: ", ",
-    emptySeed: "-",
-    errors: {
-      notObject: "Invalid data object",
-      invalidInput: "Required: groups (integer >= 1) and entities (array)."
-    },
-    tests: {
-      pass: "PASS",
-      fail: "FAIL"
-}
-  };
-
-  document.title = STRINGS.title;
-  document.getElementById("thIndex").textContent = STRINGS.headers.index;
-  document.getElementById("thId").textContent = STRINGS.headers.id;
-  document.getElementById("thName").textContent = STRINGS.headers.name;
-  document.getElementById("thClubs").textContent = STRINGS.headers.clubs;
-  document.getElementById("thSeed").textContent = STRINGS.headers.seed;
-
-  const inputEl = document.getElementById("input");
-  const errorEl = document.getElementById("error");
-  const outputEl = document.getElementById("output");
-
-  const testsEl = document.getElementById("tests");
-
-  function assert(cond, msg) {
-    if (!cond) throw new Error(msg);
-  }
-
-  function normalize(data) {
-    if (!data || typeof data !== "object") throw new Error(STRINGS.errors.notObject);
-    if (!Array.isArray(data.entities) || !Number.isInteger(data.groups) || data.groups < 1) {
-      throw new Error(STRINGS.errors.invalidInput);
-    }
-    return {
-      groups: data.groups,
-      entities: data.entities.map((e, i) => ({
-        id: String(e.id ?? i + 1),
-        name: String(e.name ?? ""),
-        clubs: Array.isArray(e.clubs) ? e.clubs.map(String) : [],
-        seeded: e.seeded ?? null
-      }))
+    const STRINGS = {
+        title: "Kendo Draw",
+        headers: {
+            index: "#",
+            id: "ID",
+            name: "Name",
+            clubs: "Clubs",
+            seed: "Seed"
+        },
+        clubsSeparator: ", ",
+        emptySeed: "-",
+        errors: {
+            notObject: "Invalid data object",
+            invalidInput: "Required: groups (integer >= 1) and entities (array)."
+        },
+        tests: {
+            pass: "PASS",
+            fail: "FAIL"
+        }
     };
-  }
 
-  function load() {
-    errorEl.textContent = "";
-    outputEl.innerHTML = "";
+    document.title = STRINGS.title;
+    document.getElementById("thIndex").textContent = STRINGS.headers.index;
+    document.getElementById("thId").textContent = STRINGS.headers.id;
+    document.getElementById("thName").textContent = STRINGS.headers.name;
+    document.getElementById("thClubs").textContent = STRINGS.headers.clubs;
+    document.getElementById("thSeed").textContent = STRINGS.headers.seed;
 
-    try {
-      const model = normalize(JSON.parse(inputEl.value));
-      outputEl.innerHTML = model.entities.map((e, i) => `
+    const inputEl = document.getElementById("input");
+    const errorEl = document.getElementById("error");
+    const outputEl = document.getElementById("output");
+
+    const testsEl = document.getElementById("tests");
+
+    function assert(cond, msg) {
+        if (!cond) throw new Error(msg);
+    }
+
+    function normalize(data) {
+        if (!data || typeof data !== "object") throw new Error(STRINGS.errors.notObject);
+        if (!Array.isArray(data.entities) || !Number.isInteger(data.groups) || data.groups < 1) {
+            throw new Error(STRINGS.errors.invalidInput);
+        }
+        return {
+            groups: data.groups,
+            entities: data.entities.map((e, i) => ({
+                id: String(e.id ?? i + 1),
+                name: String(e.name ?? ""),
+                clubs: Array.isArray(e.clubs) ? e.clubs.map(String) : [],
+                seeded: e.seeded ?? null
+            }))
+        };
+    }
+
+    function load() {
+        errorEl.textContent = "";
+        outputEl.innerHTML = "";
+
+        try {
+            const model = normalize(JSON.parse(inputEl.value));
+            outputEl.innerHTML = model.entities.map((e, i) => `
         <tr>
           <td>${i + 1}</td>
           <td>${e.id}</td>
@@ -99,49 +99,50 @@ const STRINGS = {
           <td>${e.seeded ?? STRINGS.emptySeed}</td>
         </tr>
       `).join("");
-    } catch (err) {
-      errorEl.textContent = err.message;
+        } catch (err) {
+            errorEl.textContent = err.message;
+        }
     }
-  }
 
- function runTests() {
-    const suites = [
-      {
-        name: "normalize",
-        cases: [
-          ["valid data", () => {
-            const r = normalize({ groups: 2, entities: [{ id: "1", name: "A", clubs: ["X"], seeded: 1 }] });
-            assert(r.entities.length === 1 && r.entities[0].clubs[0] === "X", "bad normalization");
-          }],
-          ["missing clubs -> empty array", () => {
-            const r = normalize({ groups: 1, entities: [{ id: "1", name: "A" }] });
-            assert(Array.isArray(r.entities[0].clubs) && r.entities[0].clubs.length === 0, "missing []");
-          }],
-          ["invalid groups", () => {
-            let threw = false;
-            try { normalize({ groups: 0, entities: [] }); } catch { threw = true; }
-            assert(threw, "should throw");
-          }],
-          ["missing entities", () => {
-            let threw = false;
-            try { normalize({ groups: 2 }); } catch { threw = true; }
-            assert(threw, "should throw");
-          }]
-        ]
-      }
-     ];
+    function runTests() {
+        const suites = [
+            {
+                name: "normalize",
+                cases: [
+                    ["valid data", () => {
+                        const r = normalize({ groups: 2, entities: [{ id: "1", name: "A", clubs: ["X"], seeded: 1 }] });
+                        assert(r.entities.length === 1 && r.entities[0].clubs[0] === "X", "bad normalization");
+                    }],
+                    ["missing clubs -> empty array", () => {
+                        const r = normalize({ groups: 1, entities: [{ id: "1", name: "A" }] });
+                        assert(Array.isArray(r.entities[0].clubs) && r.entities[0].clubs.length === 0, "missing []");
+                    }],
+                    ["invalid groups", () => {
+                        let threw = false;
+                        try { normalize({ groups: 0, entities: [] }); } catch { threw = true; }
+                        assert(threw, "should throw");
+                    }],
+                    ["missing entities", () => {
+                        let threw = false;
+                        try { normalize({ groups: 2 }); } catch { threw = true; }
+                        assert(threw, "should throw");
+                    }]
+                ]
+            }
+        ];
 
-    testsEl.innerHTML = suites.flatMap(({ name: suiteName, cases }) =>
-      cases.map(([name, fn]) => {
-        try { fn(); return `<span style="color:green">${STRINGS.tests.pass}</span> [${suiteName}]: ${name}`; }
-        catch (e) { return `<span style="color:red">${STRINGS.tests.fail}</span> [${suiteName}]: ${name} - ${e.message}`; }      })
-    ).join("\n");
-  }
+        testsEl.innerHTML = suites.flatMap(({ name: suiteName, cases }) =>
+            cases.map(([name, fn]) => {
+                try { fn(); return `<span style="color:green">${STRINGS.tests.pass}</span> [${suiteName}]: ${name}`; }
+                catch (e) { return `<span style="color:red">${STRINGS.tests.fail}</span> [${suiteName}]: ${name} - ${e.message}`; }
+            })
+        ).join("\n");
+    }
 
-  inputEl.addEventListener("input", load);
-  load();
+    inputEl.addEventListener("input", load);
+    load();
 
-  if (new URLSearchParams(location.search).has("tests")) {
-    runTests();
-  }
+    if (new URLSearchParams(location.search).has("tests")) {
+        runTests();
+    }
 </script>
