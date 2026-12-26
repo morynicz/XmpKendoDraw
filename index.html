@@ -107,9 +107,6 @@
         hasFreeSlot() {
             return this.#freeSlots.length > 0;
         }
-        canAccept(entity) {
-            return this.#freeSlots.length > 0 && !entity.clubs.some(c => this.#clubs.has(c));
-        }
 
         assign(entity, rng) {
             if (!this.hasFreeSlot()) {
@@ -131,23 +128,32 @@
 
     class DrawBoard {
         #groups;
+        #setAside;
 
         constructor(groupCount, totalEntities) {
             const groupSize = Math.ceil(totalEntities / groupCount);
             this.#groups = Array.from({ length: groupCount }, () => new Group(groupSize));
+            this.#setAside = new Set();
         }
 
-        #getCandidatesFor(entity) {
-            const available = this.#groups.filter(g => g.canAccept(entity));
-            return available.length > 0
-                ? available
-                : this.#groups.filter(g => g.hasFreeSlot());
+        #takeAvailableGroups() {
+            let available = this.#groups.filter(g => !this.#setAside.has(g) && g.hasFreeSlot());
+            if (available.length === 0) {
+                this.#setAside.clear();
+                available = this.#groups.filter(g => g.hasFreeSlot());
+            }
+            return available;
+        }
+
+        #assignToGroup(group, entity, rng) {
+            group.assign(entity, rng);
+            this.#setAside.add(group);
         }
 
         assign(entity, rng) {
-            const candidates = this.#getCandidatesFor(entity);
+            const candidates = this.#takeAvailableGroups();
             const group = candidates[Math.floor(rng() * candidates.length)];
-            group.assign(entity, rng);
+            this.#assignToGroup(group, entity, rng);
         }
 
         toGroups() {
@@ -301,6 +307,26 @@
                             .join(",");
                         assert(res.length === 2 && res[0].length === 2 && res[1].length === 2, "expected 2 groups of 2");
                         assert(aCounts === "1,2", `club A must be spread evenly (1,2), got ${aCounts}`);
+                    }],
+                    ["oversized club wraps around evenly for 5 teams in 2 groups", () => {
+                        const model = {
+                            groups: 2,
+                            entities: [
+                                { id: "1", name: "A1", clubs: ["A"], seeded: null },
+                                { id: "2", name: "A2", clubs: ["A"], seeded: null },
+                                { id: "3", name: "A3", clubs: ["A"], seeded: null },
+                                { id: "4", name: "A4", clubs: ["A"], seeded: null },
+                                { id: "5", name: "B1", clubs: ["B"], seeded: null },
+                                { id: "6", name: "C1", clubs: ["C"], seeded: null }
+                            ]
+                        };
+                        const res = draw(model, () => 0);
+                        const aCounts = res
+                            .map(g => g.filter(e => e && e.clubs.includes("A")).length)
+                            .sort()
+                            .join(",");
+                        assert(res.length === 2 && res[0].length === 3 && res[1].length === 3, "expected 2 groups of 3");
+                        assert(aCounts === "2,2", `club A must be spread evenly (2,2), got ${aCounts}`);
                     }]
                 ]
             }
