@@ -93,7 +93,11 @@
     }
 
     function draw(model, rng) {
-        return [model.entities];
+        const groups = Array.from({ length: model.groups }, () => []);
+        model.entities.forEach((entity, i) => {
+            groups[i % model.groups].push(entity);
+        });
+        return groups;
     }
 
     let currentModel = null;
@@ -167,6 +171,20 @@
                         const model = { groups: 1, entities: [{ id: "A", name: "A", clubs: [], seeded: null }] };
                         const res = draw(model, () => 0);
                         assert(res.length === 1 && res[0].length === 1 && res[0][0].id === "A", "expected [[A]]");
+                    }],
+                    ["equal split, no clubs, no seeds", () => {
+                        const model = {
+                            groups: 2,
+                            entities: [
+                                { id: "A", name: "A", clubs: [], seeded: null },
+                                { id: "B", name: "B", clubs: [], seeded: null },
+                                { id: "C", name: "C", clubs: [], seeded: null },
+                                { id: "D", name: "D", clubs: [], seeded: null }
+                            ]
+                        };
+                        const res = draw(model, () => 0);
+                        const ids = res.flat().map(e => e.id).sort().join(",");
+                        assert(res.length === 2 && res[0].length === 2 && res[1].length === 2 && ids === "A,B,C,D", "expected 2 groups of 2 with A,B,C,D");
                     }]
                 ]
             }
