@@ -93,31 +93,44 @@
         };
     }
 
-    function draw(model, rng) {
-        const total = model.entities.length;
-        const groupSize = Math.ceil(total / model.groups);
+    class DrawBoard {
+        #groups;
+        #freeSlots;
+        #availableGroups;
 
-        const groups = Array.from({ length: model.groups }, (_, gi) => {
-            return new Array(groupSize).fill(null);
-        });
+        constructor(groupCount, totalEntities) {
+            const groupSize = Math.ceil(totalEntities / groupCount);
+            this.#groups = Array.from({ length: groupCount }, () => new Array(groupSize).fill(null));
+            this.#freeSlots = this.#groups.map(g => g.map((_, pos) => pos));
+            this.#availableGroups = this.#groups.map((_, gi) => gi);
+        }
 
-        const freeSlots = groups.map(g => g.map((_, pos) => pos));
-        const availableGroups = groups.map((_, gi) => gi);
-
-        for (const entity of model.entities) {
-            const groupPickIdx = Math.floor(rng() * availableGroups.length);
-            const groupIdx = availableGroups[groupPickIdx];
-            const slots = freeSlots[groupIdx];
+        assign(entity, rng) {
+            const groupPickIdx = Math.floor(rng() * this.#availableGroups.length);
+            const groupIdx = this.#availableGroups[groupPickIdx];
+            const slots = this.#freeSlots[groupIdx];
 
             const slotPickIdx = Math.floor(rng() * slots.length);
             const [slotIdx] = slots.splice(slotPickIdx, 1);
 
-            groups[groupIdx][slotIdx] = entity;
+            this.#groups[groupIdx][slotIdx] = entity;
             if (slots.length === 0) {
-                availableGroups.splice(groupPickIdx, 1);
+                this.#availableGroups.splice(groupPickIdx, 1);
             }
         }
-        return groups;
+
+        toGroups() {
+            return this.#groups;
+        }
+    }
+
+    function draw(model, rng) {
+        const board = new DrawBoard(model.groups, model.entities.length);
+
+        for (const entity of model.entities) {
+            board.assign(entity, rng);
+        }
+        return board.toGroups();
     }
 
     let currentModel = null;
