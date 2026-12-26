@@ -97,17 +97,22 @@
         #groups;
         #freeSlots;
         #availableGroups;
+        #clubGroups;
 
         constructor(groupCount, totalEntities) {
             const groupSize = Math.ceil(totalEntities / groupCount);
             this.#groups = Array.from({ length: groupCount }, () => new Array(groupSize).fill(null));
             this.#freeSlots = this.#groups.map(g => g.map((_, pos) => pos));
             this.#availableGroups = this.#groups.map((_, gi) => gi);
+            this.#clubGroups = new Map();
         }
 
         assign(entity, rng) {
-            const groupPickIdx = Math.floor(rng() * this.#availableGroups.length);
-            const groupIdx = this.#availableGroups[groupPickIdx];
+            const club = entity.clubs[0];
+            const taken = club ? (this.#clubGroups.get(club) || new Set()) : new Set();
+            const candidates = this.#availableGroups.filter(gi => !taken.has(gi));
+
+            const groupIdx = candidates[Math.floor(rng() * candidates.length)];
             const slots = this.#freeSlots[groupIdx];
 
             const slotPickIdx = Math.floor(rng() * slots.length);
@@ -115,7 +120,11 @@
 
             this.#groups[groupIdx][slotIdx] = entity;
             if (slots.length === 0) {
-                this.#availableGroups.splice(groupPickIdx, 1);
+                this.#availableGroups = this.#availableGroups.filter(gi => gi !== groupIdx);
+            }
+            if (club) {
+                taken.add(groupIdx);
+                this.#clubGroups.set(club, taken);
             }
         }
 
@@ -235,6 +244,23 @@
                         const r3 = serialize(draw(model, () => 0.99));
                         assert(r1 === r2, "same rng should produce identical draw");
                         assert(r1 !== r3, "different rng should allow different draw");
+                    }],
+                    ["same club separated across groups", () => {
+                        const model = {
+                            groups: 2,
+                            entities: [
+                                { id: "1", name: "A1", clubs: ["A"], seeded: null },
+                                { id: "2", name: "A2", clubs: ["A"], seeded: null },
+                                { id: "3", name: "B1", clubs: ["B"], seeded: null },
+                                { id: "4", name: "C1", clubs: ["C"], seeded: null }
+                            ]
+                        };
+                        const res = draw(model, () => 0);
+                        const aGroups = res
+                            .map((g, gi) => (g.some(e => e && e.clubs.includes("A")) ? gi : -1))
+                            .filter(gi => gi !== -1);
+                        assert(res.length === 2 && res[0].length === 2 && res[1].length === 2, "expected 2 groups of 2");
+                        assert(aGroups.length === 2, "club A must be split across groups");
                     }]
                 ]
             }
