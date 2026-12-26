@@ -94,8 +94,13 @@
     }
 
     function draw(model, rng) {
+        const entities = [...model.entities];
+        for (let i = entities.length - 1; i > 0; i--) {
+            const j = Math.floor(rng() * (i + 1));
+            [entities[i], entities[j]] = [entities[j], entities[i]];
+        }
         const groups = Array.from({ length: model.groups }, () => []);
-        model.entities.forEach((entity, i) => {
+        entities.forEach((entity, i) => {
             groups[i % model.groups].push(entity);
         });
         return groups;
@@ -186,6 +191,23 @@
                         const res = draw(model, () => 0);
                         const ids = res.flat().map(e => e.id).sort().join(",");
                         assert(res.length === 2 && res[0].length === 2 && res[1].length === 2 && ids === "A,B,C,D", "expected 2 groups of 2 with A,B,C,D");
+                    }],
+                    ["deterministic order from injected rng", () => {
+                        const model = {
+                            groups: 2,
+                            entities: [
+                                { id: "A", name: "A", clubs: [], seeded: null },
+                                { id: "B", name: "B", clubs: [], seeded: null },
+                                { id: "C", name: "C", clubs: [], seeded: null },
+                                { id: "D", name: "D", clubs: [], seeded: null }
+                            ]
+                        };
+                        const serialize = (g) => g.map(col => col.map(e => e.id).join("-")).join("|");
+                        const r1 = serialize(draw(model, () => 0));
+                        const r2 = serialize(draw(model, () => 0));
+                        const r3 = serialize(draw(model, () => 0.99));
+                        assert(r1 === r2, "same rng should produce identical draw");
+                        assert(r1 !== r3, "different rng should allow different draw");
                     }]
                 ]
             }
