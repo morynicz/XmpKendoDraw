@@ -94,15 +94,29 @@
     }
 
     function draw(model, rng) {
-        const entities = [...model.entities];
-        for (let i = entities.length - 1; i > 0; i--) {
-            const j = Math.floor(rng() * (i + 1));
-            [entities[i], entities[j]] = [entities[j], entities[i]];
-        }
-        const groups = Array.from({ length: model.groups }, () => []);
-        entities.forEach((entity, i) => {
-            groups[i % model.groups].push(entity);
+        const total = model.entities.length;
+        const groupSize = Math.ceil(total / model.groups);
+
+        const groups = Array.from({ length: model.groups }, (_, gi) => {
+            return new Array(groupSize).fill(null);
         });
+
+        const freeSlots = groups.map(g => g.map((_, pos) => pos));
+        const availableGroups = groups.map((_, gi) => gi);
+
+        for (const entity of model.entities) {
+            const groupPickIdx = Math.floor(rng() * availableGroups.length);
+            const groupIdx = availableGroups[groupPickIdx];
+            const slots = freeSlots[groupIdx];
+
+            const slotPickIdx = Math.floor(rng() * slots.length);
+            const [slotIdx] = slots.splice(slotPickIdx, 1);
+
+            groups[groupIdx][slotIdx] = entity;
+            if (slots.length === 0) {
+                availableGroups.splice(groupPickIdx, 1);
+            }
+        }
         return groups;
     }
 
