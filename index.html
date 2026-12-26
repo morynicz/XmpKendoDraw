@@ -166,7 +166,7 @@
             if (!buckets.has(key)) buckets.set(key, []);
             buckets.get(key).push(entity);
         }
-        return [...buckets.values()];
+        return [...buckets.values()].sort((a, b) => b.length - a.length);
     }
 
     function draw(model, rng) {
@@ -355,6 +355,22 @@
                         const res = draw(model, () => 0);
                         const b1Group = res.findIndex(g => g.some(e => e && e.id === "3"));
                         assert(b1Group === 0, `expected B1 in group 0 after setAside reset, got group ${b1Group}`);
+                    }],
+                    ["largest club bucket is drawn first", () => {
+                        const model = {
+                            groups: 2,
+                            entities: [
+                                { id: "1", name: "B1", club: "B", seeded: null },
+                                { id: "2", name: "A1", club: "A", seeded: null },
+                                { id: "3", name: "A2", club: "A", seeded: null },
+                                { id: "4", name: "A3", club: "A", seeded: null }
+                            ]
+                        };
+                        const res = draw(model, () => 0);
+                        assert(
+                            res[0][0] && res[0][0].club === "A",
+                            `expected largest club A to be drawn first into group 0 slot 0, got ${res[0][0]?.club}`
+                        );
                     }]
                 ]
             }
