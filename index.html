@@ -2,6 +2,8 @@
 <meta charset="utf-8">
 <title>Kendo Draw</title>
 
+<button id="drawBtn" type="button"></button>
+<pre id="drawOutput"></pre>
 <pre id="tests"></pre>
 
 <textarea id="input" rows="12" cols="80">{
@@ -41,6 +43,8 @@
         },
         clubsSeparator: ", ",
         emptySeed: "-",
+        drawButton: "Draw",
+        groupLabel: "Group",
         errors: {
             notObject: "Invalid data object",
             invalidInput: "Required: groups (integer >= 1) and entities (array)."
@@ -57,10 +61,13 @@
     document.getElementById("thName").textContent = STRINGS.headers.name;
     document.getElementById("thClubs").textContent = STRINGS.headers.clubs;
     document.getElementById("thSeed").textContent = STRINGS.headers.seed;
+    document.getElementById("drawBtn").textContent = STRINGS.drawButton;
 
     const inputEl = document.getElementById("input");
     const errorEl = document.getElementById("error");
     const outputEl = document.getElementById("output");
+    const drawBtnEl = document.getElementById("drawBtn");
+    const drawOutputEl = document.getElementById("drawOutput");
 
     const testsEl = document.getElementById("tests");
 
@@ -84,13 +91,20 @@
         };
     }
 
+    function draw(model, rng) {
+        return [model.entities];
+    }
+
+    let currentModel = null;
+
     function load() {
         errorEl.textContent = "";
         outputEl.innerHTML = "";
+        drawOutputEl.textContent = "";
 
         try {
-            const model = normalize(JSON.parse(inputEl.value));
-            outputEl.innerHTML = model.entities.map((e, i) => `
+      currentModel = normalize(JSON.parse(inputEl.value));
+      outputEl.innerHTML = currentModel.entities.map((e, i) => `
         <tr>
           <td>${i + 1}</td>
           <td>${e.id}</td>
@@ -100,9 +114,18 @@
         </tr>
       `).join("");
         } catch (err) {
+            currentModel = null;
             errorEl.textContent = err.message;
         }
     }
+
+  function runDraw() {
+    if (!currentModel) return;
+    const groups = draw(currentModel, Math.random);
+    drawOutputEl.textContent = groups
+      .map((g, i) => `${STRINGS.groupLabel} ${i + 1}: ${g.map(e => e.id).join(STRINGS.clubsSeparator)}`)
+      .join("\n");
+  }
 
     function runTests() {
         const suites = [
@@ -128,6 +151,16 @@
                         assert(threw, "should throw");
                     }]
                 ]
+            },
+            {
+                name: "draw",
+                cases: [
+                    ["single group, single entity", () => {
+                        const model = { groups: 1, entities: [{ id: "A", name: "A", clubs: [], seeded: null }] };
+                        const res = draw(model, () => 0);
+                        assert(res.length === 1 && res[0].length === 1 && res[0][0].id === "A", "expected [[A]]");
+                    }]
+                ]
             }
         ];
 
@@ -143,6 +176,7 @@
     }
 
     inputEl.addEventListener("input", load);
+    drawBtnEl.addEventListener("click", runDraw);
     load();
 
     if (new URLSearchParams(location.search).has("tests")) {
