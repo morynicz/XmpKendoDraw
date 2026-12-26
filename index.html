@@ -93,43 +93,55 @@
         };
     }
 
-    class DrawBoard {
-        #groups;
+    class Group {
+        #slots;
         #freeSlots;
-        #availableGroups;
-        #clubGroups;
+        #clubs;
 
-        constructor(groupCount, totalEntities) {
-            const groupSize = Math.ceil(totalEntities / groupCount);
-            this.#groups = Array.from({ length: groupCount }, () => new Array(groupSize).fill(null));
-            this.#freeSlots = this.#groups.map(g => g.map((_, pos) => pos));
-            this.#availableGroups = this.#groups.map((_, gi) => gi);
-            this.#clubGroups = new Map();
+        constructor(size) {
+            this.#slots = new Array(size).fill(null);
+            this.#freeSlots = Array.from({ length: size }, (_, pos) => pos);
+            this.#clubs = new Set();
+        }
+
+        canAccept(entity) {
+            return this.#freeSlots.length > 0 && !entity.clubs.some(c => this.#clubs.has(c));
         }
 
         assign(entity, rng) {
-            const club = entity.clubs[0];
-            const taken = club ? (this.#clubGroups.get(club) || new Set()) : new Set();
-            const candidates = this.#availableGroups.filter(gi => !taken.has(gi));
-
-            const groupIdx = candidates[Math.floor(rng() * candidates.length)];
-            const slots = this.#freeSlots[groupIdx];
-
-            const slotPickIdx = Math.floor(rng() * slots.length);
-            const [slotIdx] = slots.splice(slotPickIdx, 1);
-
-            this.#groups[groupIdx][slotIdx] = entity;
-            if (slots.length === 0) {
-                this.#availableGroups = this.#availableGroups.filter(gi => gi !== groupIdx);
+            if (!this.canAccept(entity)) {
+                throw new Error(`Group cannot accept entity ${entity.id}`);
             }
-            if (club) {
-                taken.add(groupIdx);
-                this.#clubGroups.set(club, taken);
+            const slotPickIdx = Math.floor(rng() * this.#freeSlots.length);
+            const [slotIdx] = this.#freeSlots.splice(slotPickIdx, 1);
+
+            this.#slots[slotIdx] = entity;
+            for (const club of entity.clubs) {
+                this.#clubs.add(club);
             }
         }
 
+        toSlots() {
+            return [...this.#slots];
+        }
+    }
+
+    class DrawBoard {
+        #groups;
+
+        constructor(groupCount, totalEntities) {
+            const groupSize = Math.ceil(totalEntities / groupCount);
+            this.#groups = Array.from({ length: groupCount }, () => new Group(groupSize));
+        }
+
+        assign(entity, rng) {
+            const candidates = this.#groups.filter(g => g.canAccept(entity));
+            const group = candidates[Math.floor(rng() * candidates.length)];
+            group.assign(entity, rng);
+        }
+
         toGroups() {
-            return this.#groups;
+            return this.#groups.map(g => g.toSlots());
         }
     }
 
