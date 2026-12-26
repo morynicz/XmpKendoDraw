@@ -92,6 +92,10 @@
         };
     }
 
+    function pickRandomIndex(length, rng) {
+        return Math.floor(rng() * length);
+    }
+
     class Group {
         #slots;
         #freeSlots;
@@ -109,7 +113,7 @@
             if (!this.hasFreeSlot()) {
                 throw new Error(`Group cannot accept entity ${entity.id}`);
             }
-            const slotPickIdx = Math.floor(rng() * this.#freeSlots.length);
+            const slotPickIdx = pickRandomIndex(this.#freeSlots.length, rng);
             const [slotIdx] = this.#freeSlots.splice(slotPickIdx, 1);
 
             this.#slots[slotIdx] = entity;
@@ -146,7 +150,7 @@
 
         assign(entity, rng) {
             const candidates = this.#takeAvailableGroups();
-            const group = candidates[Math.floor(rng() * candidates.length)];
+            const group = candidates[pickRandomIndex(candidates.length, rng)];
             this.#assignToGroup(group, entity, rng);
         }
 
@@ -166,14 +170,26 @@
             if (!buckets.has(key)) buckets.set(key, []);
             buckets.get(key).push(entity);
         }
-        return [...buckets.values()].sort((a, b) => b.length - a.length);
+        return [...buckets.values()];
     }
 
-    function draw(model, rng) {
-        const board = new DrawBoard(model.groups, model.entities.length);
+    function pickNextBucket(buckets, rng) {
+        const maxSize = Math.max(...buckets.map(b => b.length));
+        const tiedIndices = buckets
+            .map((b, i) => (b.length === maxSize ? i : -1))
+            .filter(i => i !== -1);
+        const pick = tiedIndices[pickRandomIndex(tiedIndices.length, rng)];
+        const [bucket] = buckets.splice(pick, 1);
+        return bucket;
+    }
 
+    function draw(model, rng, onEvent = () => { }) {
+        const board = new DrawBoard(model.groups, model.entities.length);
         const buckets = buildClubBuckets(model.entities);
-        for (const bucket of buckets) {
+
+        while (buckets.length > 0) {
+            const bucket = pickNextBucket(buckets, rng);
+            onEvent({ type: "bucket_picked", club: bucket[0].club });
             for (const entity of bucket) {
                 board.assign(entity, rng);
             }
@@ -281,7 +297,7 @@
                         const serialize = (g) => g.map(col => col.map(e => e.id).join("-")).join("|");
                         const r1 = serialize(draw(model, () => 0));
                         const r2 = serialize(draw(model, () => 0));
-                        const r3 = serialize(draw(model, () => 0.99));
+                        const r3 = serialize(draw(model, () => 0.5));
                         assert(r1 === r2, "same rng should produce identical draw");
                         assert(r1 !== r3, "different rng should allow different draw");
                     }],
@@ -371,6 +387,26 @@
                             res[0][0] && res[0][0].club === "A",
                             `expected largest club A to be drawn first into group 0 slot 0, got ${res[0][0]?.club}`
                         );
+                    }],
+                    ["tied largest club buckets use rng to pick order", () => {
+                        const model = {
+                            groups: 2,
+                            entities: [
+                                { id: "1", name: "B1", club: "B", seeded: null },
+                                { id: "2", name: "B2", club: "B", seeded: null },
+                                { id: "3", name: "A1", club: "A", seeded: null },
+                                { id: "4", name: "A2", club: "A", seeded: null }
+                            ]
+                        };
+                        const eventsLow = [];
+                        const eventsHigh = [];
+                        draw(model, () => 0, (e) => eventsLow.push(e));
+                        draw(model, () => 0.99, (e) => eventsHigh.push(e));
+                        const firstLow = eventsLow.find(e => e.type === "bucket_picked")?.club;
+                        const firstHigh = eventsHigh.find(e => e.type === "bucket_picked")?.club;
+                        assert(
+                            firstLow !== firstHigh,
+                            `expected tied clubs B and A to vary with rng, both picked ${firstLow} first`);
                     }]
                 ]
             }
