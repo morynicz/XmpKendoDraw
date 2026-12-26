@@ -9,10 +9,10 @@
   "groups": 2,
   "seed": 1,
   "entities": [
-    { "id": "1", "name": "A1", "clubs": ["A"], "seeded": null },
-    { "id": "2", "name": "B1", "clubs": ["B"], "seeded": null },
-    { "id": "3", "name": "C1", "clubs": ["C"], "seeded": null },
-    { "id": "4", "name": "D1", "clubs": ["D"], "seeded": null }
+    { "id": "1", "name": "A1", "club": "A", "seeded": null },
+    { "id": "2", "name": "B1", "club": "B", "seeded": null },
+    { "id": "3", "name": "C1", "club": "C", "seeded": null },
+    { "id": "4", "name": "D1", "club": "D", "seeded": null }
   ]
 }</textarea>
 <pre id="error"></pre>
@@ -23,7 +23,7 @@
             <th id="thIndex"></th>
             <th id="thId"></th>
             <th id="thName"></th>
-            <th id="thClubs"></th>
+            <th id="thClub"></th>
             <th id="thSeed"></th>
         </tr>
     </thead>
@@ -40,10 +40,9 @@
             index: "#",
             id: "ID",
             name: "Name",
-            clubs: "Clubs",
+            club: "Club",
             seed: "Seed"
         },
-        clubsSeparator: ", ",
         emptySeed: "-",
         drawButton: "Draw",
         groupLabel: "Group",
@@ -61,7 +60,7 @@
     document.getElementById("thIndex").textContent = STRINGS.headers.index;
     document.getElementById("thId").textContent = STRINGS.headers.id;
     document.getElementById("thName").textContent = STRINGS.headers.name;
-    document.getElementById("thClubs").textContent = STRINGS.headers.clubs;
+    document.getElementById("thClub").textContent = STRINGS.headers.club;
     document.getElementById("thSeed").textContent = STRINGS.headers.seed;
     document.getElementById("drawBtn").textContent = STRINGS.drawButton;
 
@@ -87,7 +86,7 @@
             entities: data.entities.map((e, i) => ({
                 id: String(e.id ?? i + 1),
                 name: String(e.name ?? ""),
-                clubs: Array.isArray(e.clubs) ? e.clubs.map(String) : [],
+                club: e.club ? String(e.club) : null,
                 seeded: e.seeded ?? null
             }))
         };
@@ -96,12 +95,10 @@
     class Group {
         #slots;
         #freeSlots;
-        #clubs;
 
         constructor(size) {
             this.#slots = new Array(size).fill(null);
             this.#freeSlots = Array.from({ length: size }, (_, pos) => pos);
-            this.#clubs = new Set();
         }
 
         hasFreeSlot() {
@@ -116,9 +113,6 @@
             const [slotIdx] = this.#freeSlots.splice(slotPickIdx, 1);
 
             this.#slots[slotIdx] = entity;
-            for (const club of entity.clubs) {
-                this.#clubs.add(club);
-            }
         }
 
         toSlots() {
@@ -168,7 +162,7 @@
     function buildClubBuckets(entities) {
         const buckets = new Map();
         for (const entity of entities) {
-            const key = entity.clubs && entity.clubs.length > 0 ? entity.clubs[0] : `__solo_${entity.id}`;
+            const key = entity.club || `__solo_${entity.id}`;
             if (!buckets.has(key)) buckets.set(key, []);
             buckets.get(key).push(entity);
         }
@@ -202,7 +196,7 @@
           <td>${i + 1}</td>
           <td>${e.id}</td>
           <td>${e.name}</td>
-          <td>${e.clubs.join(STRINGS.clubsSeparator)}</td>
+          <td>${e.club ?? "-"}</td>
           <td>${e.seeded ?? STRINGS.emptySeed}</td>
         </tr>
       `).join("");
@@ -233,12 +227,12 @@
                 name: "normalize",
                 cases: [
                     ["valid data", () => {
-                        const r = normalize({ groups: 2, entities: [{ id: "1", name: "A", clubs: ["X"], seeded: 1 }] });
-                        assert(r.entities.length === 1 && r.entities[0].clubs[0] === "X", "bad normalization");
+                        const r = normalize({ groups: 2, entities: [{ id: "1", name: "A", club: "X", seeded: 1 }] });
+                        assert(r.entities.length === 1 && r.entities[0].club === "X", "bad normalization");
                     }],
-                    ["missing clubs -> empty array", () => {
+                    ["missing club -> null", () => {
                         const r = normalize({ groups: 1, entities: [{ id: "1", name: "A" }] });
-                        assert(Array.isArray(r.entities[0].clubs) && r.entities[0].clubs.length === 0, "missing []");
+                        assert(r.entities[0].club === null, "expected null");
                     }],
                     ["invalid groups", () => {
                         let threw = false;
@@ -256,7 +250,7 @@
                 name: "draw",
                 cases: [
                     ["single group, single entity", () => {
-                        const model = { groups: 1, entities: [{ id: "A", name: "A", clubs: [], seeded: null }] };
+                        const model = { groups: 1, entities: [{ id: "A", name: "A", club: null, seeded: null }] };
                         const res = draw(model, () => 0);
                         assert(res.length === 1 && res[0].length === 1 && res[0][0].id === "A", "expected [[A]]");
                     }],
@@ -264,10 +258,10 @@
                         const model = {
                             groups: 2,
                             entities: [
-                                { id: "A", name: "A", clubs: [], seeded: null },
-                                { id: "B", name: "B", clubs: [], seeded: null },
-                                { id: "C", name: "C", clubs: [], seeded: null },
-                                { id: "D", name: "D", clubs: [], seeded: null }
+                                { id: "A", name: "A", club: null, seeded: null },
+                                { id: "B", name: "B", club: null, seeded: null },
+                                { id: "C", name: "C", club: null, seeded: null },
+                                { id: "D", name: "D", club: null, seeded: null }
                             ]
                         };
                         const res = draw(model, () => 0);
@@ -278,10 +272,10 @@
                         const model = {
                             groups: 2,
                             entities: [
-                                { id: "A", name: "A", clubs: [], seeded: null },
-                                { id: "B", name: "B", clubs: [], seeded: null },
-                                { id: "C", name: "C", clubs: [], seeded: null },
-                                { id: "D", name: "D", clubs: [], seeded: null }
+                                { id: "A", name: "A", club: null, seeded: null },
+                                { id: "B", name: "B", club: null, seeded: null },
+                                { id: "C", name: "C", club: null, seeded: null },
+                                { id: "D", name: "D", club: null, seeded: null }
                             ]
                         };
                         const serialize = (g) => g.map(col => col.map(e => e.id).join("-")).join("|");
@@ -295,15 +289,15 @@
                         const model = {
                             groups: 2,
                             entities: [
-                                { id: "1", name: "A1", clubs: ["A"], seeded: null },
-                                { id: "2", name: "A2", clubs: ["A"], seeded: null },
-                                { id: "3", name: "B1", clubs: ["B"], seeded: null },
-                                { id: "4", name: "C1", clubs: ["C"], seeded: null }
+                                { id: "1", name: "A1", club: "A", seeded: null },
+                                { id: "2", name: "A2", club: "A", seeded: null },
+                                { id: "3", name: "B1", club: "B", seeded: null },
+                                { id: "4", name: "C1", club: "C", seeded: null }
                             ]
                         };
                         const res = draw(model, () => 0);
                         const aGroups = res
-                            .map((g, gi) => (g.some(e => e && e.clubs.includes("A")) ? gi : -1))
+                            .map((g, gi) => (g.some(e => e && e.club === "A") ? gi : -1))
                             .filter(gi => gi !== -1);
                         assert(res.length === 2 && res[0].length === 2 && res[1].length === 2, "expected 2 groups of 2");
                         assert(aGroups.length === 2, "club A must be split across groups");
@@ -312,15 +306,15 @@
                         const model = {
                             groups: 2,
                             entities: [
-                                { id: "1", name: "A1", clubs: ["A"], seeded: null },
-                                { id: "2", name: "A2", clubs: ["A"], seeded: null },
-                                { id: "3", name: "A3", clubs: ["A"], seeded: null },
-                                { id: "4", name: "B1", clubs: ["B"], seeded: null }
+                                { id: "1", name: "A1", club: "A", seeded: null },
+                                { id: "2", name: "A2", club: "A", seeded: null },
+                                { id: "3", name: "A3", club: "A", seeded: null },
+                                { id: "4", name: "B1", club: "B", seeded: null }
                             ]
                         };
                         const res = draw(model, () => 0);
                         const aCounts = res
-                            .map(g => g.filter(e => e && e.clubs.includes("A")).length)
+                            .map(g => g.filter(e => e && e.club === "A").length)
                             .sort()
                             .join(",");
                         assert(res.length === 2 && res[0].length === 2 && res[1].length === 2, "expected 2 groups of 2");
@@ -330,17 +324,17 @@
                         const model = {
                             groups: 2,
                             entities: [
-                                { id: "1", name: "A1", clubs: ["A"], seeded: null },
-                                { id: "2", name: "A2", clubs: ["A"], seeded: null },
-                                { id: "3", name: "A3", clubs: ["A"], seeded: null },
-                                { id: "4", name: "A4", clubs: ["A"], seeded: null },
-                                { id: "5", name: "B1", clubs: ["B"], seeded: null },
-                                { id: "6", name: "C1", clubs: ["C"], seeded: null }
+                                { id: "1", name: "A1", club: "A", seeded: null },
+                                { id: "2", name: "A2", club: "A", seeded: null },
+                                { id: "3", name: "A3", club: "A", seeded: null },
+                                { id: "4", name: "A4", club: "A", seeded: null },
+                                { id: "5", name: "B1", club: "B", seeded: null },
+                                { id: "6", name: "C1", club: "C", seeded: null }
                             ]
                         };
                         const res = draw(model, () => 0);
                         const aCounts = res
-                            .map(g => g.filter(e => e && e.clubs.includes("A")).length)
+                            .map(g => g.filter(e => e && e.club === "A").length)
                             .sort()
                             .join(",");
                         assert(res.length === 2 && res[0].length === 3 && res[1].length === 3, "expected 2 groups of 3");
@@ -350,12 +344,12 @@
                         const model = {
                             groups: 3,
                             entities: [
-                                { id: "1", name: "A1", clubs: ["A"], seeded: null },
-                                { id: "2", name: "A2", clubs: ["A"], seeded: null },
-                                { id: "3", name: "B1", clubs: ["B"], seeded: null },
-                                { id: "4", name: "B2", clubs: ["B"], seeded: null },
-                                { id: "5", name: "C1", clubs: ["C"], seeded: null },
-                                { id: "6", name: "D1", clubs: ["D"], seeded: null }
+                                { id: "1", name: "A1", club: "A", seeded: null },
+                                { id: "2", name: "A2", club: "A", seeded: null },
+                                { id: "3", name: "B1", club: "B", seeded: null },
+                                { id: "4", name: "B2", club: "B", seeded: null },
+                                { id: "5", name: "C1", club: "C", seeded: null },
+                                { id: "6", name: "D1", club: "D", seeded: null }
                             ]
                         };
                         const res = draw(model, () => 0);
