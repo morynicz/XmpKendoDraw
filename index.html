@@ -156,16 +156,34 @@
             this.#assignToGroup(group, entity, rng);
         }
 
+        resetSetAside() {
+            this.#setAside.clear();
+        }
+
         toGroups() {
             return this.#groups.map(g => g.toSlots());
         }
     }
 
+    function buildClubBuckets(entities) {
+        const buckets = new Map();
+        for (const entity of entities) {
+            const key = entity.clubs && entity.clubs.length > 0 ? entity.clubs[0] : `__solo_${entity.id}`;
+            if (!buckets.has(key)) buckets.set(key, []);
+            buckets.get(key).push(entity);
+        }
+        return [...buckets.values()];
+    }
+
     function draw(model, rng) {
         const board = new DrawBoard(model.groups, model.entities.length);
 
-        for (const entity of model.entities) {
-            board.assign(entity, rng);
+        const buckets = buildClubBuckets(model.entities);
+        for (const bucket of buckets) {
+            for (const entity of bucket) {
+                board.assign(entity, rng);
+            }
+            board.resetSetAside();
         }
         return board.toGroups();
     }
@@ -327,6 +345,22 @@
                             .join(",");
                         assert(res.length === 2 && res[0].length === 3 && res[1].length === 3, "expected 2 groups of 3");
                         assert(aCounts === "2,2", `club A must be spread evenly (2,2), got ${aCounts}`);
+                    }],
+                    ["setAside resets between clubs", () => {
+                        const model = {
+                            groups: 3,
+                            entities: [
+                                { id: "1", name: "A1", clubs: ["A"], seeded: null },
+                                { id: "2", name: "A2", clubs: ["A"], seeded: null },
+                                { id: "3", name: "B1", clubs: ["B"], seeded: null },
+                                { id: "4", name: "B2", clubs: ["B"], seeded: null },
+                                { id: "5", name: "C1", clubs: ["C"], seeded: null },
+                                { id: "6", name: "D1", clubs: ["D"], seeded: null }
+                            ]
+                        };
+                        const res = draw(model, () => 0);
+                        const b1Group = res.findIndex(g => g.some(e => e && e.id === "3"));
+                        assert(b1Group === 0, `expected B1 in group 0 after setAside reset, got group ${b1Group}`);
                     }]
                 ]
             }
