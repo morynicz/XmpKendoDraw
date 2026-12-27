@@ -49,6 +49,18 @@
 <div id="drawOutput" style="display:flex; gap:16px; flex-wrap:wrap; margin-top:12px;"></div>
 
 <script>
+    // Mulberry32 — 32-bit, deterministic PRNG (non-cryptographic).
+    // Tommy Ettinger (2017): https://gist.github.com/tommyettinger/46a874533244883189143505d203312c
+    function createRng(seed) {
+        let a = seed >>> 0;
+        return function () {
+            a = (a + 0x6D2B79F5) >>> 0;
+            let t = Math.imul(a ^ (a >>> 15), 1 | a);
+            t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+            return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        };
+    }
+
     const STRINGS = {
         title: "Kendo Draw",
         headers: {
@@ -103,6 +115,8 @@
         }
         return {
             groups: data.groups,
+            seeding,
+            seed: Number.isFinite(Number(data.seed)) && data.seed !== null && data.seed !== "" ? Number(data.seed) : null,
             entities: data.entities.map((e, i) => ({
                 id: String(e.id ?? i + 1),
                 name: String(e.name ?? ""),
@@ -309,7 +323,8 @@
 
     function runDraw() {
         if (!currentModel) return;
-        const groups = draw(currentModel, Math.random);
+        const seed = currentModel.seed ?? (Date.now() >>> 0);
+        const groups = draw(currentModel, createRng(seed));
         drawOutputEl.innerHTML = groups.map((g, i) => `
       <table border="1">
         <thead>
@@ -344,6 +359,20 @@
                         let threw = false;
                         try { normalize({ groups: ["A", "B"] }); } catch { threw = true; }
                         assert(threw, "should throw");
+                    }],
+                    ["preserves seeding and seed", () => {
+                        const r = normalize({
+                            groups: ["A", "B"],
+                            seed: 42,
+                            seeding: { A: ["1"], B: [2] },
+                            entities: [
+                                { id: "1", name: "A1", club: "K1" },
+                                { id: "2", name: "B1", club: "K2" }
+                            ]
+                        });
+                        assert(r.seed === 42, `expected seed 42, got ${r.seed}`);
+                        assert(r.seeding.A[0] === "1", `expected seeding.A[0] === "1", got ${r.seeding?.A?.[0]}`);
+                        assert(r.seeding.B[0] === "2", `expected seeding.B[0] === "2" (string), got ${r.seeding?.B?.[0]}`);
                     }]
                 ]
             },
