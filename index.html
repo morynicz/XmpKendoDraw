@@ -47,6 +47,8 @@
 
 <button id="drawBtn" type="button"></button>
 <div id="drawOutput" style="display:flex; gap:16px; flex-wrap:wrap; margin-top:12px;"></div>
+<ol id="drawLogList"></ol>
+<pre id="drawLog"></pre>
 
 <script>
     // Mulberry32 — 32-bit, deterministic PRNG (non-cryptographic).
@@ -79,6 +81,14 @@
         tests: {
             pass: "PASS",
             fail: "FAIL"
+        },
+        log: {
+            seedUsed: (seed) => `Seed: ${seed}`,
+            noClub: "solo",
+            seededPlaced: (entity, group, slot) => `Seeded ${entity} placed in group ${group}, slot ${slot}.`,
+            slotRemoved: (group, slot) => `Removed excess slot ${slot} from group ${group}.`,
+            bucketPicked: (club, buckets) => `Picked club bucket "${club}" (available: ${buckets}).`,
+            assigned: (entity, group, slot, groups, slots) => `Assigned ${entity} to group ${group}, slot ${slot} (available groups: [${groups}], available slots: [${slots}]).`
         }
     };
 
@@ -94,6 +104,8 @@
     const outputEl = document.getElementById("output");
     const drawBtnEl = document.getElementById("drawBtn");
     const drawOutputEl = document.getElementById("drawOutput");
+    const drawLogListEl = document.getElementById("drawLogList");
+    const drawLogEl = document.getElementById("drawLog");
 
     const testsEl = document.getElementById("tests");
 
@@ -143,6 +155,10 @@
             this.#freeSlots = Array.from({ length: size }, (_, pos) => pos);
         }
 
+        getFreeSlots() {
+            return [...this.#freeSlots];
+        }
+
         hasFreeSlot() {
             return this.#freeSlots.length > 0;
         }
@@ -167,6 +183,7 @@
             }
             const slotIdx = takeRandom(this.#freeSlots, rng);
             this.#slots[slotIdx] = entity;
+            return slotIdx;
         }
 
         canRemoveLastSlot() {
@@ -196,7 +213,7 @@
             this.#groups = Array.from({ length: groupCount }, () => new Group(this.#groupSize)); this.#setAside = new Set();
         }
 
-        placeSeeded(groupNames, seeding, entities) {
+        placeSeeded(groupNames, seeding, entities, onEvent = () => { }) {
             const seededIds = new Set();
             if (!seeding) return seededIds;
             const byId = new Map(entities.map(e => [e.id, e]));
@@ -206,7 +223,14 @@
                 for (const id of ids) {
                     const entity = byId.get(id);
                     if (!entity) continue;
-                    this.#groups[groupIdx].assignFirstFree(entity);
+                    const slotIndex = this.#groups[groupIdx].assignFirstFree(entity);
+                    onEvent({
+                        type: "seeded_placed",
+                        groupIndex: groupIdx,
+                        slotIndex,
+                        entityId: entity.id,
+                        club: entity.club
+                    });
                     seededIds.add(id);
                 }
             }
@@ -236,15 +260,27 @@
             return available;
         }
 
-        #assignToGroup(group, entity, rng) {
-            group.assign(entity, rng);
+        #assignToGroup(group, entity, rng, availableGroups, onEvent) {
+            const groupIndex = this.#groups.indexOf(group);
+            const availableSlots = group.getFreeSlots();
+            const slotIndex = group.assign(entity, rng);
             this.#setAside.add(group);
+            onEvent({
+                type: "assigned",
+                groupIndex,
+                slotIndex,
+                entityId: entity.id,
+                club: entity.club,
+                availableGroups,
+                availableSlots
+            });
         }
 
-        assign(entity, rng) {
+        assign(entity, rng, onEvent = () => { }) {
             const candidates = this.#takeAvailableGroups();
+            const availableGroups = candidates.map(g => this.#groups.indexOf(g));
             const group = candidates[pickRandomIndex(candidates.length, rng)];
-            this.#assignToGroup(group, entity, rng);
+            this.#assignToGroup(group, entity, rng, availableGroups, onEvent);
         }
 
         beginBucket(club) {
@@ -282,17 +318,18 @@
 
     function draw(model, rng, onEvent = () => { }) {
         const board = new DrawBoard(model.groups.length, model.entities.length);
-        const seededIds = board.placeSeeded(model.groups, model.seeding, model.entities);
+        const seededIds = board.placeSeeded(model.groups, model.seeding, model.entities, onEvent);
         board.removeExcessSlots(model.entities.length, rng, onEvent);
         const unseeded = model.entities.filter(e => !seededIds.has(e.id));
         const buckets = buildClubBuckets(unseeded);
 
         while (buckets.length > 0) {
+            const availableBuckets = buckets.map(b => ({ club: b[0].club, count: b.length }));
             const bucket = pickNextBucket(buckets, rng);
-            onEvent({ type: "bucket_picked", club: bucket[0].club });
+            onEvent({ type: "bucket_picked", club: bucket[0].club, availableBuckets });
             board.beginBucket(bucket[0].club);
             for (const entity of bucket) {
-                board.assign(entity, rng);
+                board.assign(entity, rng, onEvent);
             }
         }
         return board.toGroups();
@@ -304,6 +341,8 @@
         errorEl.textContent = "";
         outputEl.innerHTML = "";
         drawOutputEl.textContent = "";
+        drawLogListEl.innerHTML = "";
+        drawLogEl.textContent = "";
 
         try {
             currentModel = normalize(JSON.parse(inputEl.value));
@@ -321,10 +360,32 @@
         }
     }
 
+    function formatEvent(event, model) {
+        const byId = new Map(model.entities.map(e => [e.id, e.name]));
+        const groupName = (idx) => model.groups[idx] ?? String(idx + 1);
+        const clubLabel = (club) => club ?? STRINGS.log.noClub;
+
+        switch (event.type) {
+            case "seeded_placed":
+                return STRINGS.log.seededPlaced(byId.get(event.entityId) ?? event.entityId, groupName(event.groupIndex), event.slotIndex + 1);
+            case "slot_removed":
+                return STRINGS.log.slotRemoved(groupName(event.groupIndex), event.slotIndex + 1);
+            case "bucket_picked": {
+                const buckets = event.availableBuckets.map(b => `${clubLabel(b.club)}: ${b.count}`).join(", ");
+                return STRINGS.log.bucketPicked(clubLabel(event.club), buckets);
+            }
+            case "assigned":
+                return STRINGS.log.assigned(byId.get(event.entityId) ?? event.entityId, groupName(event.groupIndex), event.slotIndex + 1, event.availableGroups.map(groupName).join(", "), event.availableSlots.map(s => s + 1).join(", "));
+            default:
+                return JSON.stringify(event);
+        }
+    }
+
     function runDraw() {
         if (!currentModel) return;
         const seed = currentModel.seed ?? (Date.now() >>> 0);
-        const groups = draw(currentModel, createRng(seed));
+        const events = [];
+        const groups = draw(currentModel, createRng(seed), (e) => events.push(e));
         drawOutputEl.innerHTML = groups.map((g, i) => `
       <table border="1">
         <thead>
@@ -335,6 +396,11 @@
         </tbody>
       </table>
       `).join("");
+        drawLogListEl.innerHTML = [
+            `<li>${STRINGS.log.seedUsed(seed)}</li>`,
+            ...events.map(e => `<li>${formatEvent(e, currentModel)}</li>`)
+        ].join("");
+        drawLogEl.textContent = JSON.stringify({ seed, events }, null, 2);
     }
 
     function runTests() {
@@ -608,6 +674,34 @@
                         assert(removed && removed.groupIndex === 1, `expected excess slot removed from group B (1), got ${removed?.groupIndex}`);
                         assert(res[0].some(e => e && e.id === "1") && res[0].some(e => e && e.id === "2"), "both seeded entities in group A must remain");
                         assert(res[0].length === 2 && res[1].length === 1, "expected group A size 2 and group B size 1");
+                    }],
+                    // Audit log emits seeded_placed, slot_removed, bucket_picked, and assigned events
+                    ["draw emits complete audit event sequence", () => {
+                        const model = {
+                            groups: ["A", "B"],
+                            seeding: { A: ["1"] },
+                            entities: [
+                                { id: "1", name: "S1", club: "X" },
+                                { id: "2", name: "U1", club: "Y" },
+                                { id: "3", name: "U2", club: "Z" }
+                            ]
+                        };
+
+                        const events = [];
+                        draw(model, () => 0, (e) => events.push(e));
+                        const types = events.map(e => e.type);
+
+                        assert(types.includes("seeded_placed"), "expected seeded_placed event");
+                        assert(types.includes("slot_removed"), "expected slot_removed event");
+                        assert(types.includes("bucket_picked"), "expected bucket_picked event");
+                        assert(types.includes("assigned"), "expected assigned event");
+
+                        const bucketEvent = events.find(e => e.type === "bucket_picked");
+                        const assignEvent = events.find(e => e.type === "assigned");
+
+                        assert(Array.isArray(bucketEvent.availableBuckets) && bucketEvent.availableBuckets.length > 0, "expected availableBuckets on bucket_picked");
+                        assert(Array.isArray(assignEvent.availableGroups) && assignEvent.availableGroups.length > 0, "expected availableGroups on assigned");
+                        assert(Array.isArray(assignEvent.availableSlots) && assignEvent.availableSlots.length > 0, "expected availableSlots on assigned");
                     }]
                 ]
             }
