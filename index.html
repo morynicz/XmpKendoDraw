@@ -135,7 +135,7 @@
     if (langSelectEl) langSelectEl.value = currentLang;
 
     function applyStrings() {
-        document.documentElement.lang = currentLang;
+        if (document.documentElement) document.documentElement.lang = currentLang;
         document.title = STRINGS.title;
         const langLabelEl = document.getElementById("langLabel");
         if (langLabelEl) langLabelEl.textContent = STRINGS.langLabel;
