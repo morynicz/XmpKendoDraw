@@ -124,6 +124,7 @@
 
         removeLastSlot() {
             const lastSlotIdx = this.#slots.length - 1;
+            this.#slots.pop();
             const pos = this.#freeSlots.indexOf(lastSlotIdx);
             if (pos !== -1) this.#freeSlots.splice(pos, 1);
             return lastSlotIdx;
