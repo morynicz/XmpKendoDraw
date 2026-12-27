@@ -2,6 +2,12 @@
 <meta charset="utf-8">
 <title>Kendo Draw</title>
 
+<label for="langSelect" id="langLabel"></label>
+<select id="langSelect">
+    <option value="pl">Polski</option>
+    <option value="en">English</option>
+</select>
+
 <pre id="tests"></pre>
 
 <textarea id="input" rows="12" cols="80">{
@@ -63,41 +69,83 @@
         };
     }
 
-    const STRINGS = {
-        title: "Kendo Draw",
-        headers: {
-            index: "#",
-            id: "ID",
-            name: "Name",
-            club: "Club"
+    const I18N = {
+        pl: {
+            langLabel: "Język: ",
+            title: "Losowanie Kendo",
+            headers: {
+                index: "#",
+                id: "ID",
+                name: "Nazwa",
+                club: "Klub"
+            },
+            drawButton: "Losuj",
+            groupLabel: "Grupa",
+            errors: {
+                notObject: "Nieprawidłowy obiekt danych",
+                invalidInput: "Wymagane: groups (niepusta tablica nazw) oraz entities (tablica)."
+            },
+            tests: {
+                pass: "PASS",
+                fail: "FAIL"
+            },
+            log: {
+                seedUsed: (seed) => `Ziarno (seed): ${seed}`,
+                noClub: "solo",
+                seededPlaced: (entity, group, slot) => `Rozstawiono ${entity} w grupie ${group}, miejsce ${slot}.`,
+                slotRemoved: (group, slot) => `Usunięto nadmiarowe miejsce ${slot} z grupy ${group}.`,
+                bucketPicked: (club, buckets) => `Wybrano koszyk klubu „${club}” (dostępne: ${buckets}).`,
+                assigned: (entity, group, slot, groups, slots) => `Przypisano ${entity} do grupy ${group}, miejsce ${slot} (dostępne grupy: [${groups}], dostępne miejsca: [${slots}]).`
+            }
         },
-        emptySeed: "-",
-        drawButton: "Draw",
-        groupLabel: "Group",
-        errors: {
-            notObject: "Invalid data object",
-            invalidInput: "Required: groups (non-empty array of names) and entities (array)."
-        },
-        tests: {
-            pass: "PASS",
-            fail: "FAIL"
-        },
-        log: {
-            seedUsed: (seed) => `Seed: ${seed}`,
-            noClub: "solo",
-            seededPlaced: (entity, group, slot) => `Seeded ${entity} placed in group ${group}, slot ${slot}.`,
-            slotRemoved: (group, slot) => `Removed excess slot ${slot} from group ${group}.`,
-            bucketPicked: (club, buckets) => `Picked club bucket "${club}" (available: ${buckets}).`,
-            assigned: (entity, group, slot, groups, slots) => `Assigned ${entity} to group ${group}, slot ${slot} (available groups: [${groups}], available slots: [${slots}]).`
+        en: {
+            langLabel: "Language: ",
+            title: "Kendo Draw",
+            headers: {
+                index: "#",
+                id: "ID",
+                name: "Name",
+                club: "Club"
+            },
+            drawButton: "Draw",
+            groupLabel: "Group",
+            errors: {
+                notObject: "Invalid data object",
+                invalidInput: "Required: groups (non-empty array of names) and entities (array)."
+            },
+            tests: {
+                pass: "PASS",
+                fail: "FAIL"
+            },
+            log: {
+                seedUsed: (seed) => `Seed: ${seed}`,
+                noClub: "solo",
+                seededPlaced: (entity, group, slot) => `Seeded ${entity} placed in group ${group}, slot ${slot}.`,
+                slotRemoved: (group, slot) => `Removed excess slot ${slot} from group ${group}.`,
+                bucketPicked: (club, buckets) => `Picked club bucket "${club}" (available: ${buckets}).`,
+                assigned: (entity, group, slot, groups, slots) => `Assigned ${entity} to group ${group}, slot ${slot} (available groups: [${groups}], available slots: [${slots}]).`
+            }
         }
     };
 
-    document.title = STRINGS.title;
-    document.getElementById("thIndex").textContent = STRINGS.headers.index;
-    document.getElementById("thId").textContent = STRINGS.headers.id;
-    document.getElementById("thName").textContent = STRINGS.headers.name;
-    document.getElementById("thClub").textContent = STRINGS.headers.club;
-    document.getElementById("drawBtn").textContent = STRINGS.drawButton;
+    const isTestsMode = new URLSearchParams(location.search).has("tests");
+    let currentLang = isTestsMode ? "en" : "pl";
+    let STRINGS = I18N[currentLang];
+    const langSelectEl = document.getElementById("langSelect");
+    if (langSelectEl) langSelectEl.value = currentLang;
+
+    function applyStrings() {
+        document.documentElement.lang = currentLang;
+        document.title = STRINGS.title;
+        const langLabelEl = document.getElementById("langLabel");
+        if (langLabelEl) langLabelEl.textContent = STRINGS.langLabel;
+        document.getElementById("thIndex").textContent = STRINGS.headers.index;
+        document.getElementById("thId").textContent = STRINGS.headers.id;
+        document.getElementById("thName").textContent = STRINGS.headers.name;
+        document.getElementById("thClub").textContent = STRINGS.headers.club;
+        document.getElementById("drawBtn").textContent = STRINGS.drawButton;
+    }
+    applyStrings();
 
     const inputEl = document.getElementById("input");
     const errorEl = document.getElementById("error");
@@ -336,6 +384,7 @@
     }
 
     let currentModel = null;
+    let lastDraw = null;
 
     function load() {
         errorEl.textContent = "";
@@ -381,12 +430,9 @@
         }
     }
 
-    function runDraw() {
-        if (!currentModel) return;
-        const seed = currentModel.seed ?? (Date.now() >>> 0);
-        const events = [];
-        const groups = draw(currentModel, createRng(seed), (e) => events.push(e));
-        drawOutputEl.innerHTML = groups.map((g, i) => `
+    function renderDrawResult() {
+        if (!lastDraw || !currentModel) return;
+        drawOutputEl.innerHTML = lastDraw.groups.map((g, i) => `
       <table border="1">
         <thead>
           <tr><th colspan="2">${STRINGS.groupLabel} ${currentModel.groups[i]}</th></tr>
@@ -397,10 +443,18 @@
       </table>
       `).join("");
         drawLogListEl.innerHTML = [
-            `<li>${STRINGS.log.seedUsed(seed)}</li>`,
-            ...events.map(e => `<li>${formatEvent(e, currentModel)}</li>`)
-        ].join("");
-        drawLogEl.textContent = JSON.stringify({ seed, events }, null, 2);
+            `<li>${STRINGS.log.seedUsed(lastDraw.seed)}</li>`,
+            ...lastDraw.events.map(e => `<li>${formatEvent(e, currentModel)}</li>`)].join("");
+        drawLogEl.textContent = JSON.stringify({ seed: lastDraw.seed, events: lastDraw.events }, null, 2);
+    }
+
+    function runDraw() {
+        if (!currentModel) return;
+        const seed = currentModel.seed ?? (Date.now() >>> 0);
+        const events = [];
+        const groups = draw(currentModel, createRng(seed), (e) => events.push(e));
+        lastDraw = { seed, groups, events };
+        renderDrawResult();
     }
 
     function runTests() {
@@ -720,9 +774,16 @@
 
     inputEl.addEventListener("input", load);
     drawBtnEl.addEventListener("click", runDraw);
+    langSelectEl.addEventListener("change", () => {
+        currentLang = langSelectEl.value;
+        STRINGS = I18N[currentLang];
+        applyStrings();
+        if (!currentModel) load();
+        else renderDrawResult();
+    });
     load();
 
-    if (new URLSearchParams(location.search).has("tests")) {
+    if (isTestsMode) {
         runTests();
     }
 </script>
