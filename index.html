@@ -117,6 +117,15 @@
             return this.#freeSlots.length > 0;
         }
 
+        assignFirstFree(entity) {
+            if (!this.hasFreeSlot()) {
+                throw new Error(`Group cannot accept seeded entity ${entity.id}`);
+            }
+            const slotIdx = this.#freeSlots.shift();
+            this.#slots[slotIdx] = entity;
+            return slotIdx;
+        }
+
         assign(entity, rng) {
             if (!this.hasFreeSlot()) {
                 throw new Error(`Group cannot accept entity ${entity.id}`);
@@ -146,6 +155,23 @@
         constructor(groupCount, totalEntities) {
             this.#groupSize = Math.ceil(totalEntities / groupCount);
             this.#groups = Array.from({ length: groupCount }, () => new Group(this.#groupSize)); this.#setAside = new Set();
+        }
+
+        placeSeeded(groupNames, seeding, entities) {
+            const seededIds = new Set();
+            if (!seeding) return seededIds;
+            const byId = new Map(entities.map(e => [e.id, e]));
+            for (const [groupName, ids] of Object.entries(seeding)) {
+                const groupIdx = groupNames.indexOf(groupName);
+                if (groupIdx === -1) continue;
+                for (const id of ids) {
+                    const entity = byId.get(id);
+                    if (!entity) continue;
+                    this.#groups[groupIdx].assignFirstFree(entity);
+                    seededIds.add(id);
+                }
+            }
+            return seededIds;
         }
 
         removeExcessSlots(totalEntities, rng, onEvent = () => { }) {
@@ -211,8 +237,10 @@
 
     function draw(model, rng, onEvent = () => { }) {
         const board = new DrawBoard(model.groups.length, model.entities.length);
+        const seededIds = board.placeSeeded(model.groups, model.seeding, model.entities);
         board.removeExcessSlots(model.entities.length, rng, onEvent);
-        const buckets = buildClubBuckets(model.entities);
+        const unseeded = model.entities.filter(e => !seededIds.has(e.id));
+        const buckets = buildClubBuckets(unseeded);
 
         while (buckets.length > 0) {
             const bucket = pickNextBucket(buckets, rng);
@@ -457,6 +485,27 @@
 
                         assert(r1 && r2, "expected slot_removed event in both draws");
                         assert(r1.groupIndex !== r2.groupIndex, `expected different groups to be shortened, both got ${r1.groupIndex}`);
+                    }],
+                    // PZK 2.c.iii.4 - seeded entities are assigned to explicit groups before club draw
+                    ["seeded entities are placed into first free slots of explicit groups", () => {
+                        const model = {
+                            groups: ["A", "B"],
+                            seeding: {
+                                A: ["1"],
+                                B: ["2"]
+                            },
+                            entities: [
+                                { id: "1", name: "S1", club: "K1" },
+                                { id: "2", name: "S2", club: "K2" },
+                                { id: "3", name: "U1", club: "K3" },
+                                { id: "4", name: "U2", club: "K4" }
+                            ]
+                        };
+
+                        const res = draw(model, () => 0);
+                        assert(res[0][0]?.id === "1", `expected S1 in group A slot 0, got ${res[0][0]?.id}`);
+                        assert(res[1][0]?.id === "2", `expected S2 in group B slot 0, got ${res[1][0]?.id}`);
+                        assert(res[0].length === 2 && res[1].length === 2, "expected 2 groups of 2");
                     }]
                 ]
             }
