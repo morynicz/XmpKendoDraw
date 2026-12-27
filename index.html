@@ -96,6 +96,11 @@
         return Math.floor(rng() * length);
     }
 
+    function takeRandom(items, rng) {
+        const [item] = items.splice(pickRandomIndex(items.length, rng), 1);
+        return item;
+    }
+
     class Group {
         #slots;
         #freeSlots;
@@ -113,9 +118,7 @@
             if (!this.hasFreeSlot()) {
                 throw new Error(`Group cannot accept entity ${entity.id}`);
             }
-            const slotPickIdx = pickRandomIndex(this.#freeSlots.length, rng);
-            const [slotIdx] = this.#freeSlots.splice(slotPickIdx, 1);
-
+            const slotIdx = takeRandom(this.#freeSlots, rng);
             this.#slots[slotIdx] = entity;
         }
 
@@ -197,7 +200,7 @@
         const tiedIndices = buckets
             .map((b, i) => (b.length === maxSize ? i : -1))
             .filter(i => i !== -1);
-        const pick = tiedIndices[pickRandomIndex(tiedIndices.length, rng)];
+        const pick = takeRandom(tiedIndices, rng);
         const [bucket] = buckets.splice(pick, 1);
         return bucket;
     }
