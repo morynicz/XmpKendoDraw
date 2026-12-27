@@ -119,6 +119,13 @@
             this.#slots[slotIdx] = entity;
         }
 
+        removeLastSlot() {
+            const lastSlotIdx = this.#slots.length - 1;
+            const pos = this.#freeSlots.indexOf(lastSlotIdx);
+            if (pos !== -1) this.#freeSlots.splice(pos, 1);
+            return lastSlotIdx;
+        }
+
         toSlots() {
             return [...this.#slots];
         }
@@ -126,12 +133,24 @@
 
     class DrawBoard {
         #groups;
+        #groupSize;
         #setAside;
 
         constructor(groupCount, totalEntities) {
-            const groupSize = Math.ceil(totalEntities / groupCount);
-            this.#groups = Array.from({ length: groupCount }, () => new Group(groupSize));
-            this.#setAside = new Set();
+            this.#groupSize = Math.ceil(totalEntities / groupCount);
+            this.#groups = Array.from({ length: groupCount }, () => new Group(this.#groupSize)); this.#setAside = new Set();
+        }
+
+        removeExcessSlots(totalEntities, rng, onEvent = () => { }) {
+            const excess = this.#groups.length * this.#groupSize - totalEntities;
+            if (excess <= 0) return;
+            const indices = this.#groups.map((_, i) => i);
+            for (let i = 0; i < excess; i++) {
+                const pick = pickRandomIndex(indices.length, rng);
+                const [groupIndex] = indices.splice(pick, 1);
+                const slotIndex = this.#groups[groupIndex].removeLastSlot();
+                onEvent({ type: "slot_removed", groupIndex, slotIndex });
+            }
         }
 
         #takeAvailableGroups() {
@@ -185,6 +204,7 @@
 
     function draw(model, rng, onEvent = () => { }) {
         const board = new DrawBoard(model.groups, model.entities.length);
+        board.removeExcessSlots(model.entities.length, rng, onEvent);
         const buckets = buildClubBuckets(model.entities);
 
         while (buckets.length > 0) {
@@ -231,7 +251,7 @@
           <tr><th colspan="2">${STRINGS.groupLabel} ${i + 1}</th></tr>
         </thead>
         <tbody>
-          ${g.map((e, pos) => `<tr><td>${pos + 1}</td><td>${e.name}</td></tr>`).join("")}
+          ${g.map((e, pos) => `<tr><td>${pos + 1}</td><td>${e ? e.name : "-"}</td></tr>`).join("")}
         </tbody>
       </table>
       `).join("");
@@ -407,6 +427,30 @@
                         assert(
                             firstLow !== firstHigh,
                             `expected tied clubs B and A to vary with rng, both picked ${firstLow} first`);
+                    }],
+                    // PZK 2.c.i.1 - handling uneven sized groups
+                    ["uneven groups emit slot_removed event using rng", () => {
+                        const model = {
+                            groups: 2,
+                            entities: [
+                                { id: "1", name: "A1", club: "A", seeded: null },
+                                { id: "2", name: "B1", club: "B", seeded: null },
+                                { id: "3", name: "C1", club: "C", seeded: null },
+                                { id: "4", name: "D1", club: "D", seeded: null },
+                                { id: "5", name: "E1", club: "E", seeded: null }
+                            ]
+                        };
+
+                        const events1 = [];
+                        const events2 = [];
+                        draw(model, () => 0, (e) => events1.push(e));
+                        draw(model, () => 0.99, (e) => events2.push(e));
+
+                        const r1 = events1.find(e => e.type === "slot_removed");
+                        const r2 = events2.find(e => e.type === "slot_removed");
+
+                        assert(r1 && r2, "expected slot_removed event in both draws");
+                        assert(r1.groupIndex !== r2.groupIndex, `expected different groups to be shortened, both got ${r1.groupIndex}`);
                     }]
                 ]
             }
