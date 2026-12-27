@@ -133,6 +133,11 @@
             return this.#freeSlots.length > 0;
         }
 
+        hasClub(club) {
+            if (!club) return false;
+            return this.#slots.some(e => e && e.club === club);
+        }
+
         assignFirstFree(entity) {
             if (!this.hasFreeSlot()) {
                 throw new Error(`Group cannot accept seeded entity ${entity.id}`);
@@ -222,8 +227,12 @@
             this.#assignToGroup(group, entity, rng);
         }
 
-        resetSetAside() {
+        beginBucket(club) {
             this.#setAside.clear();
+            if (!club) return;
+            for (const g of this.#groups) {
+                if (g.hasClub(club)) this.#setAside.add(g);
+            }
         }
 
         toGroups() {
@@ -261,10 +270,10 @@
         while (buckets.length > 0) {
             const bucket = pickNextBucket(buckets, rng);
             onEvent({ type: "bucket_picked", club: bucket[0].club });
+            board.beginBucket(bucket[0].club);
             for (const entity of bucket) {
                 board.assign(entity, rng);
             }
-            board.resetSetAside();
         }
         return board.toGroups();
     }
@@ -522,6 +531,26 @@
                         assert(res[0][0]?.id === "1", `expected S1 in group A slot 0, got ${res[0][0]?.id}`);
                         assert(res[1][0]?.id === "2", `expected S2 in group B slot 0, got ${res[1][0]?.id}`);
                         assert(res[0].length === 2 && res[1].length === 2, "expected 2 groups of 2");
+                    }],
+                    // PZK 2.c.iii.3 - unseeded entity avoids group already containing a seeded entity of the same club
+                    ["unseeded entity avoids group with seeded teammate from same club", () => {
+                        const model = {
+                            groups: ["A", "B"],
+                            seeding: {
+                                A: ["1"]
+                            },
+                            entities: [
+                                { id: "1", name: "X1", club: "X" },
+                                { id: "2", name: "X2", club: "X" },
+                                { id: "3", name: "Y1", club: "Y" },
+                                { id: "4", name: "Z1", club: "Z" }
+                            ]
+                        };
+
+                        const res = draw(model, () => 0);
+                        const x2Group = res.findIndex(g => g.some(e => e && e.id === "2"));
+
+                        assert(x2Group === 1, `expected X2 in group B (index 1) to avoid seeded X1 in group A, got group ${x2Group}`);
                     }]
                 ]
             }
