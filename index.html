@@ -155,6 +155,10 @@
             this.#slots[slotIdx] = entity;
         }
 
+        canRemoveLastSlot() {
+            return this.#slots.length > 0 && this.#freeSlots.includes(this.#slots.length - 1);
+        }
+
         removeLastSlot() {
             const lastSlotIdx = this.#slots.length - 1;
             this.#slots.pop();
@@ -198,7 +202,9 @@
         removeExcessSlots(totalEntities, rng, onEvent = () => { }) {
             const excess = this.#groups.length * this.#groupSize - totalEntities;
             if (excess <= 0) return;
-            const indices = this.#groups.map((_, i) => i);
+            const indices = this.#groups
+                .map((g, i) => (g.canRemoveLastSlot() ? i : -1))
+                .filter(i => i !== -1);
             for (let i = 0; i < excess; i++) {
                 const pick = pickRandomIndex(indices.length, rng);
                 const [groupIndex] = indices.splice(pick, 1);
@@ -551,6 +557,28 @@
                         const x2Group = res.findIndex(g => g.some(e => e && e.id === "2"));
 
                         assert(x2Group === 1, `expected X2 in group B (index 1) to avoid seeded X1 in group A, got group ${x2Group}`);
+                    }],
+                    // PZK 2.c.i.1 - removing excess slots must never remove a seeded position
+                    ["removeExcessSlots skips a group whose last slot is seeded", () => {
+                        const model = {
+                            groups: ["A", "B"],
+                            seeding: {
+                                A: ["1", "2"]
+                            },
+                            entities: [
+                                { id: "1", name: "S1", club: "K1" },
+                                { id: "2", name: "S2", club: "K2" },
+                                { id: "3", name: "U1", club: "K3" }
+                            ]
+                        };
+
+                        const events = [];
+                        const res = draw(model, () => 0, (e) => events.push(e));
+                        const removed = events.find(e => e.type === "slot_removed");
+
+                        assert(removed && removed.groupIndex === 1, `expected excess slot removed from group B (1), got ${removed?.groupIndex}`);
+                        assert(res[0].some(e => e && e.id === "1") && res[0].some(e => e && e.id === "2"), "both seeded entities in group A must remain");
+                        assert(res[0].length === 2 && res[1].length === 1, "expected group A size 2 and group B size 1");
                     }]
                 ]
             }
